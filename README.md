@@ -1,4 +1,4 @@
-# algebra_tactic
+# The algebra tactic
 
 This repository contains the source code of the `algebra` and `polynomial` tactic suite, as described in the ITP 2026 paper "A Lean Tactic for Normalizing Expressions in an Algebra over a Ring."
 
