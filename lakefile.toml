@@ -1,0 +1,21 @@
+name = "algebra_tactic"
+version = "0.1.0"
+keywords = ["math"]
+defaultTargets = ["AlgebraTactic"]
+
+[leanOptions]
+pp.unicode.fun = true # pretty-prints `fun a ↦ b`
+relaxedAutoImplicit = false
+weak.linter.mathlibStandardSet = true
+maxSynthPendingDepth = 3
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.28.0"
+
+[[lean_lib]]
+name = "AlgebraTactic"
+
+[[lean_lib]]
+name = "ForMathlib"
