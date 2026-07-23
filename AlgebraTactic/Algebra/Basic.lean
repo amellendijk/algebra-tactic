@@ -7,6 +7,7 @@ module
 
 public import Mathlib.Algebra.Algebra.Basic
 public import Mathlib.Algebra.Algebra.Rat
+public meta import Lean.Meta.Tactic.NormCast
 public import ForMathlib.Tactic.Ring.Common
 public import ForMathlib.Tactic.Ring.RingNF
 public import AlgebraTactic.Algebra.Lemmas
@@ -64,8 +65,6 @@ def mkCache {u : Level} {A : Q(Type u)} (sA : Q(CommSemiring $A)) : MetaM (Cache
   field := (← trySynthInstanceQ q(Field $A)).toOption
   toCache := ← Common.mkCache sA
 }
-
-open Mathlib.Tactic.Ring hiding ExSum ExProd ExBase
 
 section BaseType
 
@@ -173,24 +172,25 @@ namespace RingCompute
 
 /-- Evaluate the sum of two normalized expressions in `R` using `ring`. -/
 def add (cR : Common.Cache sR) {a b : Q($A)} (za : BaseType sAlg a) (zb : BaseType sAlg b) :
-    MetaM (Common.Result (BaseType sAlg) q($a + $b) × Option Q(IsNat ($a + $b) 0)) := do
-  let ⟨r, vr⟩ := za
-  let ⟨s, vs⟩ := zb
-  let ⟨t, vt, pt⟩ ← Common.evalAdd (ringCompute cR) rcℕ vr vs
-  match vt with
-  | .zero =>
-    have : $t =Q 0 := ⟨⟩
-    return  ⟨⟨_, .mk _ vt, q(add_algebraMap $pt)⟩, some q(add_algebraMap_isNat_zero $pt)⟩
-  | vt =>
-    return ⟨⟨_, .mk _ vt, q(add_algebraMap $pt)⟩, none⟩
+    MetaM (Common.Result (BaseType sAlg) q($a + $b) × Option Q(IsNat ($a + $b) 0)) :=
+  match za, zb with
+  | .mk r vr, .mk s vs => do
+    let ⟨t, vt, pt⟩ ← Common.evalAdd (ringCompute cR) rcℕ vr vs
+    match (dependent := true) vt with
+    | .zero =>
+      have : $t =Q 0 := ⟨⟩
+      return  ⟨⟨_, .mk _ vt, q(add_algebraMap (A := $A) $pt)⟩,
+        some q(add_algebraMap_isNat_zero (A := $A) $pt)⟩
+    | vt =>
+      return ⟨⟨_, .mk _ vt, q(add_algebraMap (A := $A) $pt)⟩, none⟩
 
 /-- Evaluate the product of two normalized expressions in `R` using `ring`. -/
 def mul (cR : Common.Cache sR) {a b : Q($A)} (za : BaseType sAlg a) (zb : BaseType sAlg b) :
-    MetaM (Common.Result (BaseType sAlg) q($a * $b)) := do
-  let ⟨r, vr⟩ := za
-  let ⟨s, vs⟩ := zb
-  let ⟨t, vt, pt⟩ ← Common.evalMul (Ring.ringCompute cR) rcℕ vr vs
-  return ⟨_, .mk _ vt, q(by simp [← $pt, map_mul])⟩
+    MetaM (Common.Result (BaseType sAlg) q($a * $b)) :=
+  match za, zb with
+  | .mk r vr, .mk s vs => do
+    let ⟨t, vt, pt⟩ ← Common.evalMul (Ring.ringCompute cR) rcℕ vr vs
+    return ⟨_, .mk _ vt, q(by simp [← $pt, map_mul])⟩
 
 /-- Take an expression `r'` in a ring `R'` such that `R` is an `R'`-algebra and cast `r'` to `R`
 using `algebraMap R' R`, so that the scalar multiplication action on `A` is preserved. -/
@@ -209,37 +209,40 @@ def cast (cR : Algebra.Cache sR) (u' : Level) (R' : Q(Type u'))
 
 /-- Evaluate the product of two normalized expressions in `R` using `ring`. -/
 def neg (cR : Algebra.Cache sR) {a : Q($A)} (_rA : Q(CommRing $A)) (za : BaseType sAlg a) :
-    MetaM (Common.Result (BaseType sAlg) q(-$a)) := do
-  let ⟨r, vr⟩ := za
-  match cR.rα with
-  | some rR =>
-    let ⟨_, vt, pt⟩ ← Common.evalNeg (Ring.ringCompute cR.toCache) q($rR) vr
-    assumeInstancesCommute
-    return ⟨_, .mk _ vt, q(neg_algebraMap $pt)⟩
-  | none => failure
+    MetaM (Common.Result (BaseType sAlg) q(-$a)) :=
+  match za with
+  | .mk r vr => do
+    match cR.rα with
+    | some rR =>
+      let ⟨_, vt, pt⟩ ← Common.evalNeg (Ring.ringCompute cR.toCache) q($rR) vr
+      assumeInstancesCommute
+      return ⟨_, .mk _ vt, q(neg_algebraMap $pt)⟩
+    | none => failure
 
 /-- Raise a normalized expression in `R` to the power of a normalized natural number expression
 using `ring`. -/
 def pow (cR : Common.Cache sR) {a : Q($A)} {b : Q(ℕ)} (za : BaseType sAlg a)
     (vb : Common.ExProdNat q($b)) :
-    OptionT MetaM (Common.Result (BaseType sAlg) q($a ^ $b)) := do
-  let ⟨r, vr⟩ := za
-  let ⟨_, vs, ps⟩ ← Common.evalPow₁ (Ring.ringCompute cR) rcℕ vr vb
-  return ⟨_, ⟨_, vs⟩, q(pow_algebraMap $ps)⟩
+    OptionT MetaM (Common.Result (BaseType sAlg) q($a ^ $b)) :=
+  match za with
+  | .mk r vr => do
+    let ⟨_, vs, ps⟩ ← Common.evalPow₁ (Ring.ringCompute cR) rcℕ vr vb
+    return ⟨_, ⟨_, vs⟩, q(pow_algebraMap $ps)⟩
 
 /-- Evaluate the inverse of two normalized expressions in `R` using `ring`. -/
 /- We include the CharZero argument to match the type signature of the ringCompute entry. -/
 @[nolint unusedArguments]
 def inv (cR : Algebra.Cache sR) {a : Q($A)} (_ : Option Q(CharZero $A)) (fA : Q(Semifield $A))
-    (za : BaseType sAlg a) : AtomM (Option (Common.Result (BaseType sAlg) q($a⁻¹))) := do
-  match cR.dsα with
-  | some fR =>
-    let ⟨r, vr⟩ := za
-    let ⟨_, vs, ps⟩ ← Common.ExSum.evalInv (Ring.ringCompute cR.toCache) rcℕ q($fR) cR.czα vr
-    assumeInstancesCommute
-    return some ⟨_, ⟨_, vs⟩, q(inv_algebraMap $ps)⟩
-  | none =>
-    return none
+    (za : BaseType sAlg a) : AtomM (Option (Common.Result (BaseType sAlg) q($a⁻¹))) :=
+  match za with
+  | .mk r vr => do
+    match cR.dsα with
+    | some fR =>
+      let ⟨_, vs, ps⟩ ← Common.ExSum.evalInv (Ring.ringCompute cR.toCache) rcℕ q($fR) cR.czα vr
+      assumeInstancesCommute
+      return some ⟨_, ⟨_, vs⟩, q(inv_algebraMap $ps)⟩
+    | none =>
+      return none
 
 /-- Evaluate constants in `A` using `norm_num`. -/
 def derive (cR : Algebra.Cache sR) (cA : Algebra.Cache sA) (x : Q($A)) :
@@ -469,7 +472,7 @@ def inferBase (ca : Cache q($sA)) (e : Expr) : MetaM <| Σ u : Lean.Level, Q(Typ
       pure ⟨0, q(ℤ)⟩
     | _, _, _, _ =>
       pure ⟨0, q(ℕ)⟩
-  | r :: rs => rs.foldlM pickLargerRing r
+  | r :: rs => List.foldlM pickLargerRing r rs
   return res
 
 /-- Frontend of `algebra`: attempt to close a goal `g`, assuming it is an equation of semirings. -/
@@ -525,14 +528,14 @@ automatically.
  -/
 elab (name := algebra) "algebra" tk:"!"?:tactic =>
   withMainContext do
-    liftMetaTactic1 (transformAtTarget (fun e _ ↦ preprocess true e) "algebra" false · default)
+    liftMetaTactic1 (transformAtTarget (fun e _ ↦ preprocess true e) "algebra" .silent · default)
     let g ← getMainGoal
     AtomM.run (if tk.isSome then .default else .reducible) (proveEq none g)
 
 @[tactic_alt algebra]
 elab (name := algebraWith) "algebra" tk:"!"? " with " R:term : tactic =>
   withMainContext do
-    liftMetaTactic1 (transformAtTarget (fun e _ ↦ preprocess true e) "algebra" false · default)
+    liftMetaTactic1 (transformAtTarget (fun e _ ↦ preprocess true e) "algebra" .silent · default)
     let ⟨u, R⟩ ← getLevelQ' (← elabTerm R none)
     let g ← getMainGoal
     AtomM.run (if tk.isSome then .default else .reducible) (proveEq (some ⟨u, R⟩) g)
@@ -597,7 +600,7 @@ elab (name := algebraNFWith) "algebra_nf" tk:"!"? " with " R:term loc:(location)
     let s ← IO.mkRef {}
     let m := AtomM.recurse s cfg.toConfig (wellBehavedDischarge := true)
       (evalExpr R) (cleanup cfg)
-    transformAtLocation (m ·) "algebra_nf" loc cfg.failIfUnchanged false
+    transformAtLocation (m ·) "algebra_nf" loc cfg.ifUnchanged false
 
 -- This should be somewhere else. From https://leanprover.zulipchat.com/#narrow/channel/287929-mathlib4/topic/Expr.2EfoldlM
 def Expr.foldlRecM [Monad m] [AddMessageContext m] [MonadOptions m] [MonadLiftT MetaM m]
@@ -618,7 +621,7 @@ def inferBaseNF (e : Expr) : MetaM <| Option <| Σ u : Lean.Level, Q(Type u) := 
   let rings ← (← withReducible <| findRings e).mapM getLevelQ'
   let res ← match rings with
   | [] => pure none
-  | r :: rs => rs.foldlM pickLargerRing r
+  | r :: rs => some <$> List.foldlM pickLargerRing r rs
   return res
 
 -- set_option linter.unusedVariables false in
@@ -647,7 +650,7 @@ elab (name := algebraNF) "algebra_nf" tk:"!"? loc:(location)?  : tactic =>
     let s ← IO.mkRef {}
     let m := AtomM.recurse s cfg.toConfig (wellBehavedDischarge := true) evalExprInfer
       (cleanup cfg)
-    transformAtLocation (m ·) "algebra_nf" loc cfg.failIfUnchanged false
+    transformAtLocation (m ·) "algebra_nf" loc cfg.ifUnchanged false
 
 
 
@@ -686,17 +689,17 @@ consist of the same factors.
 Used by `match_scalars_alg`.
 -/
 def ExProd.equateScalarsProd {a b : Q($A)} (va : ExProd q($sAlg) a) (vb : ExProd q($sAlg) b) :
-    MetaM <| Q($a = $b) × Option MVarId := do
+    MetaM <| Q($a = $b) × Option MVarId :=
   match va, vb with
   | .const (e := a) va, .const (e := b) vb => match va, vb with
-    | .mk r vr, .mk s vs =>
+    | .mk r vr, .mk s vs => do
       if vr.eq rcℕ Ring.ringCompare vs then
         have : $r =Q $s := ⟨⟩
         return ⟨q(rfl), none⟩
       else
         let prs ← mkFreshExprMVarQ q($r = $s)
         return ⟨q(algebraMap_eq_algebraMap' (A := $A) $prs), some prs.mvarId!⟩
-  | .mul (x := xa) (e := ea) _vxa _vea va', .mul (x := xb) (e := eb) _vxb veb vb' =>
+  | .mul (x := xa) (e := ea) _vxa _vea va', .mul (x := xb) (e := eb) _vxb veb vb' => do
     -- For x^e * a' = x^e * b', we need a' = b' (bases and exponents already match)
     let ⟨pf, mvOpt⟩ ← equateScalarsProd va' vb'
     have : $xa =Q $xb := ⟨⟩
@@ -731,7 +734,7 @@ end
 
 Used by `match_scalars_alg`. -/
 partial def equateScalarsSum {a b : Q($A)} (va : ExSum q($sAlg) a) (vb : ExSum q($sAlg) b) :
-    MetaM <| Q($a = $b) × List MVarId := do
+    MetaM <| Q($a = $b) × List MVarId :=
   match va, vb with
   | .zero, .zero => do
     return ⟨q(rfl), []⟩
@@ -741,20 +744,20 @@ partial def equateScalarsSum {a b : Q($A)} (va : ExSum q($sAlg) a) (vb : ExSum q
   | .zero, vb => do
     let ⟨pf, mvars⟩ ← equateZero _ vb
     return ⟨q(Eq.symm $pf), mvars⟩
-  | .add (a := a₁) (b := a₂) va₁ va₂, .add (a := b₁) (b := b₂) vb₁ vb₂ =>
+  | .add (a := a₁) (b := a₂) va₁ va₂, .add (a := b₁) (b := b₂) vb₁ vb₂ => do
     -- Compare the leading terms by shape (ignoring scalar coefficients)
     match ExProd.cmpShape va₁ vb₁ with
-    | .lt =>
+    | .lt => do
       -- va₁ < vb₁ in shape, so va₁ must be 0
       let ⟨pr, id⟩ ← ExProd.equateZero sAlg va₁
       let ⟨pf, ids⟩ ← equateScalarsSum va₂ (.add vb₁ vb₂)
       return ⟨q(add_eq_of_zero_add $pr $pf), id :: ids⟩
-    | .gt =>
+    | .gt => do
       -- vb₁ < va₁ in shape, so vb₁ must be 0
       let ⟨ps, id⟩ ← ExProd.equateZero sAlg vb₁
       let ⟨pf, ids⟩ ← equateScalarsSum (.add va₁ va₂) vb₂
       return ⟨q(add_eq_of_add_zero $ps $pf), id :: ids⟩
-    | .eq =>
+    | .eq => do
       -- The leading terms have the same structure, need to equate coefficients
       let ⟨pf, ids⟩ ← equateScalarsSum va₂ vb₂
       let ⟨pab, idOpt⟩ ← ExProd.equateScalarsProd sAlg va₁ vb₁
@@ -814,7 +817,7 @@ equalities of the R-coefficients of each atom. The R-coefficients are put into r
 elab (name := matchScalarsAlgWith) "match_scalars_alg" " with " R:term :tactic =>
   withMainContext do
     liftMetaTactic1
-      (transformAtTarget (fun e _ ↦ preprocess true e) "match_scalars" false · default)
+      (transformAtTarget (fun e _ ↦ preprocess true e) "match_scalars" .silent · default)
     let ⟨u, R⟩ ← getLevelQ' (← elabTerm R none)
     Tactic.liftMetaTactic (matchScalarsAux <| .some ⟨u, R⟩)
 
@@ -828,7 +831,7 @@ present in the expressions.
 elab (name := matchScalarsAlg) "match_scalars_alg" :tactic =>
   withMainContext do
     liftMetaTactic1
-      (transformAtTarget (fun e _ ↦ preprocess true e) "match_scalars" false · default)
+      (transformAtTarget (fun e _ ↦ preprocess true e) "match_scalars" .silent · default)
     Tactic.liftMetaTactic (matchScalarsAux .none)
 
 end ForMathlib.Tactic.Algebra

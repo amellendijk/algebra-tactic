@@ -15,7 +15,7 @@ These extensions let downstream users use their own polynomial-like types (such 
 with the `polynomial` tactic suite.
 
 -/
-namespace Mathlib.Tactic.Polynomial
+namespace ForMathlib.Tactic.Polynomial
 
 open Lean Lean.Meta Lean.Elab Term
 
@@ -23,16 +23,16 @@ open Lean Lean.Meta Lean.Elab Term
 removing any definitions specific to polynomials that `algebra` can't handle.
 e.g. `Polynomial.C` and `Polynomial.map` -/
 initialize polynomialPreExt : SimpExtension ←
-  registerSimpAttr `polynomial_pre "\
-    The `polynomial_pre` simp attribute uses preprocessing lemmas \
+  registerSimpAttr `for_mathlib_polynomial_pre "\
+    The `for_mathlib_polynomial_pre` simp attribute uses preprocessing lemmas \
     to turn specialized functions into `algebraMap`s"
 
 /-- Attribute for identifying `polynomial` postprocessing extensions. Used only by polynomial_nf.
 These serve the purpose of rewriting expressions in `algebra` normal form into a more readable form.
 e.g. `a • X` -> `algebraMap _ _ a * X` -> `C a * X`. -/
 initialize polynomialPostExt : SimpExtension ←
-  registerSimpAttr `polynomial_post "\
-    The `polynomial_post` simp attribute uses postprocessing lemmas \
+  registerSimpAttr `for_mathlib_polynomial_post "\
+    The `for_mathlib_polynomial_post` simp attribute uses postprocessing lemmas \
     to turn `algebraMap`s into more specialized functions."
 
 /-- Attribute for identifying `polynomial` extensions. Used to tag procedures that infer the base
@@ -90,4 +90,4 @@ def inferBase (e : Expr) : MetaM Expr := do
       continue
   failure
 
-end Mathlib.Tactic.Polynomial
+end ForMathlib.Tactic.Polynomial

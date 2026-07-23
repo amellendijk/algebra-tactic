@@ -32,7 +32,7 @@ expression.
 
 open Lean Mathlib.Tactic ForMathlib.Tactic.Algebra Parser.Tactic Elab Meta Qq
 
-namespace Mathlib.Tactic.Polynomial
+namespace ForMathlib.Tactic.Polynomial
 
 section extension
 
@@ -57,23 +57,23 @@ def mvPolynomialInferBaseImpl : PolynomialExt where
 section Lemmas
 variable {σ R A : Type*} [CommSemiring R] [CommSemiring A] [Algebra R A]
 
-@[polynomial_post]
+@[for_mathlib_polynomial_post]
 theorem _root_.Polynomial.algebraMap_eq_C : algebraMap R (Polynomial R) = Polynomial.C := rfl
 
-@[polynomial_post]
+@[for_mathlib_polynomial_post]
 theorem _root_.MvPolynomial.algebraMap_eq_C :
     algebraMap R (MvPolynomial σ R) = MvPolynomial.C := rfl
 
-@[polynomial_pre]
-theorem _root_.MvPolynomial.C_eq_algebraMap :
+@[for_mathlib_polynomial_pre]
+theorem _root_.MvPolynomial.forMathlib_C_eq_algebraMap :
     MvPolynomial.C = algebraMap R (MvPolynomial σ R) := rfl
 
-@[polynomial_pre]
+@[for_mathlib_polynomial_pre]
 theorem monomial_eq_smul (a : R) (n : ℕ) : Polynomial.monomial n a = a • (.X ^ n) := by
   rw [← Polynomial.C_mul_X_pow_eq_monomial, Polynomial.smul_eq_C_mul]
 
 -- polynomial_pre contains a lemma sending C -> algebraMap, so C is not simp normal form.
-@[polynomial_pre]
+@[for_mathlib_polynomial_pre]
 theorem map_algebraMap (r : R) :
     Polynomial.map (algebraMap R A) (algebraMap R (Polynomial R) r) =
     algebraMap A (Polynomial A) (algebraMap R A r) := by
@@ -83,7 +83,7 @@ end Lemmas
 
 open Mathlib.Meta AtomM
 
-attribute [polynomial_pre] Polynomial.C_eq_algebraMap
+attribute [for_mathlib_polynomial_pre] Polynomial.C_eq_algebraMap MvPolynomial.forMathlib_C_eq_algebraMap
   Polynomial.monomial_eq_smul Polynomial.map_add Polynomial.map_mul Polynomial.map_pow
   Polynomial.map_X Polynomial.map_natCast Polynomial.map_intCast
 
@@ -114,10 +114,10 @@ elab (name := polynomial) "polynomial" tk:"!"? :tactic =>
       β ← Polynomial.inferBase α
     catch _ =>
       throwError "polynomial failed: not an equality of (mv)polynomials"
-    let some g ← transformAtTarget (fun e _ ↦ Polynomial.preprocess e) "polynomial" false g
+    let some g ← transformAtTarget (fun e _ ↦ Polynomial.preprocess e) "polynomial" .silent g
       default | done
     let some g ← transformAtTarget (fun e _ ↦ ForMathlib.Tactic.Algebra.preprocess true e)
-      "polynomial" false g default | done
+      "polynomial" .silent g default | done
     AtomM.run (if tk.isSome then .default else .reducible) (proveEq (some (← getLevelQ' β)) g)
 
 
@@ -142,10 +142,10 @@ elab (name := matchCoeffients) "match_coefficients" :tactic =>
     try
       β ← inferBase α
     catch _ => throwError "match_coefficients failed: not an equality of (mv)polynomials"
-    let some g ← transformAtTarget (fun e _ ↦ Polynomial.preprocess e) "polynomial" false g
+    let some g ← transformAtTarget (fun e _ ↦ Polynomial.preprocess e) "polynomial" .silent g
       default | return []
     let some g ← transformAtTarget (fun e _ ↦ ForMathlib.Tactic.Algebra.preprocess true e)
-      "polynomial" false g default | return []
+      "polynomial" .silent g default | return []
     let goals ← matchScalarsAux (some (← getLevelQ' β)) g
     /- TODO: What if the base ring is `Polynomial _`? We would have rewritten `C` into `_ • 1` and
     should really turn it back to `C`. Maybe we just rung the polynomial cleanup routine instead?-/
@@ -164,7 +164,7 @@ def evalExprPoly (e : Expr) : AtomM Simp.Result := do
 
 /- We need `mul_one` even though `algebra` already has it, because `a • 1` -> `C a * 1` introduces
 new ones. -/
-attribute [polynomial_post] mul_one Algebra.smul_def Polynomial.algebraMap_eq_C
+attribute [for_mathlib_polynomial_post] mul_one Algebra.smul_def Polynomial.algebraMap_eq_C
 
 /-- A cleanup routine, which simplifies normalized expressions to a more human-friendly format.
 This is the `algebra_nf` cleanup routine with a little extra work to turn scalar multiplication
@@ -193,6 +193,6 @@ elab (name := polynomialNF) "polynomial_nf" tk:"!"? loc:(location)?  : tactic =>
   let loc := (loc.map expandLocation).getD (.targets #[] true)
   let s ← IO.mkRef {}
   let m := AtomM.recurse s cfg.toConfig (wellBehavedDischarge := true) (evalExprPoly) (cleanup cfg)
-  transformAtLocation (m ·) "polynomial_nf" loc cfg.failIfUnchanged false
+  transformAtLocation (m ·) "polynomial_nf" loc cfg.ifUnchanged false
 
-end Mathlib.Tactic.Polynomial
+end ForMathlib.Tactic.Polynomial
